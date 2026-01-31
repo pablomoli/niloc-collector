@@ -1,6 +1,6 @@
 # NilocCollector
 
-iOS app for collecting indoor trajectory data compatible with the [NILoc](https://github.com/example/niloc) neural indoor localization framework.
+iOS app for collecting indoor trajectory data compatible with the [NILoc](https://github.com/pablomoli/niloc) neural indoor localization framework.
 
 ## Overview
 
@@ -71,16 +71,16 @@ Copy the exported folder to your NILoc project:
 
 ```bash
 # On Mac, after AirDrop or iCloud sync:
-cp -r ~/Downloads/niloc_export_*/data/officeA niloc/data/
+# Replace <niloc_path> with your local NILoc repository path
+cp -r ~/Downloads/niloc_export_*/data/officeA <niloc_path>/data/
 
 # Copy config files
-cp ~/Downloads/niloc_export_*/config/grid_officeA.yaml niloc/niloc/config/grid/officeA.yaml
-cp ~/Downloads/niloc_export_*/config/dataset_officeA.yaml niloc/niloc/config/dataset/officeA.yaml
+cp ~/Downloads/niloc_export_*/config/grid_officeA.yaml <niloc_path>/niloc/config/grid/officeA.yaml
+cp ~/Downloads/niloc_export_*/config/dataset_officeA.yaml <niloc_path>/niloc/config/dataset/officeA.yaml
 
-# Generate walkability mask
-cd niloc && ./generate_masks.sh officeA
-
-# Train
+# Generate walkability mask and train
+cd <niloc_path>
+./generate_masks.sh officeA
 ./train_imu.sh officeA
 ```
 
@@ -162,4 +162,4 @@ NilocCollector/
 
 ## License
 
-This app is part of the NILoc project. See the main repository for license details.
+This app is a companion to the NILoc project. See the [NILoc repository](https://github.com/pablomoli/niloc) for license details.
