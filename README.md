@@ -1,0 +1,165 @@
+# NilocCollector
+
+iOS app for collecting indoor trajectory data compatible with the [NILoc](https://github.com/example/niloc) neural indoor localization framework.
+
+## Overview
+
+NilocCollector uses ARKit's LiDAR-based world tracking to capture centimeter-accurate indoor trajectories, aligns them to a floorplan image via user-placed calibration anchors, and exports data in the exact format NILoc expects for training.
+
+### Key Features
+
+- **ARKit 6-DoF Tracking**: Uses LiDAR-equipped iPhones for ground-truth positioning
+- **Floorplan Calibration**: Tap-to-mark correspondence points between physical locations and floorplan pixels
+- **10 Hz Pose Sampling**: Consistent sampling rate matching NILoc's expected input frequency
+- **100 Hz Raw IMU**: Archives CoreMotion data for future VIO drift simulation
+- **One-Tap Export**: Generates train/val/test splits and YAML configs automatically
+
+## Requirements
+
+- **Device**: iPhone 12 Pro or later (LiDAR sensor required)
+- **iOS**: 17.0+
+- **Xcode**: 15.0+
+
+## Building
+
+1. Open `NilocCollector.xcodeproj` in Xcode
+2. Select your physical device (simulator lacks ARKit/LiDAR support)
+3. Update the signing team in project settings
+4. Build and run (Cmd+R)
+
+## Usage Workflow
+
+### 1. Create a Building Project
+
+1. Open the app and tap the **+** button
+2. Enter a building name (e.g., "officeA")
+3. The name becomes the export folder name in `data/{name}/`
+
+### 2. Import and Calibrate Floorplan
+
+1. Tap **Calibrate Floorplan**
+2. Import a floorplan image from Photos or Files
+   - Image should have walkable areas clearly visible
+   - The red channel will be used for NILoc's walkability mask (red=walkable)
+3. Place calibration anchors:
+   - Tap a recognizable point on the floorplan (e.g., a corner, doorway)
+   - Walk to that physical location
+   - Tap **Mark Position**
+   - Repeat for at least 3 points (more = better accuracy)
+4. Check the residual error display -- under 10 pixels is good
+5. Tap **Save**
+
+### 3. Record Trajectories
+
+1. Tap **Record Trajectory**
+2. Wait for tracking state to show "Normal"
+3. Tap **Start Recording**
+4. Walk your desired path through the building
+5. Tap **Stop & Save**
+6. Repeat for multiple trajectories (aim for 10+ for training)
+
+### 4. Export Data
+
+1. Switch to the **Export** tab
+2. Select the building to export
+3. Tap **Export to Files**
+4. Save to a location accessible from your Mac (e.g., iCloud Drive)
+
+### 5. Use with NILoc
+
+Copy the exported folder to your NILoc project:
+
+```bash
+# On Mac, after AirDrop or iCloud sync:
+cp -r ~/Downloads/niloc_export_*/data/officeA niloc/data/
+
+# Copy config files
+cp ~/Downloads/niloc_export_*/config/grid_officeA.yaml niloc/niloc/config/grid/officeA.yaml
+cp ~/Downloads/niloc_export_*/config/dataset_officeA.yaml niloc/niloc/config/dataset/officeA.yaml
+
+# Generate walkability mask
+cd niloc && ./generate_masks.sh officeA
+
+# Train
+./train_imu.sh officeA
+```
+
+## Export Format
+
+The app exports a directory structure matching NILoc's expectations:
+
+```
+niloc_export_{uuid}/
+  data/{building_name}/
+    floorplan.png                    # Original floorplan image
+    s_20240115_143022.txt            # Trajectory file (one per recording)
+    s_20240115_143512.txt
+    ...
+    train.txt                        # 70% of trajectories
+    val.txt                          # 15% of trajectories
+    test.txt                         # 15% of trajectories
+  config/
+    grid_{building_name}.yaml        # Grid configuration for NILoc
+    dataset_{building_name}.yaml     # Dataset configuration for NILoc
+```
+
+### Trajectory File Format
+
+Each `.txt` file contains space-separated columns at 10 Hz:
+
+| Column | Description |
+|--------|-------------|
+| 1 | Timestamp (seconds from recording start) |
+| 2 | VIO X position (floorplan pixels) |
+| 3 | VIO Y position (floorplan pixels) |
+| 4 | Ground-truth X position (floorplan pixels) |
+| 5 | Ground-truth Y position (floorplan pixels) |
+
+**Note**: In v1, columns 2-3 and 4-5 are identical (both from ARKit). A future version will dead-reckon raw IMU for realistic VIO drift in columns 2-3.
+
+## Architecture
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed design documentation.
+
+```
+NilocCollector/
+  App/                    # SwiftUI app entry and navigation
+  Models/                 # Data structures (transforms, sessions, projects)
+  Recording/              # ARKit and CoreMotion capture
+  Calibration/            # Floorplan alignment UI
+  Tracking/               # Live recording view with map overlay
+  Export/                 # NILoc format generation
+  Persistence/            # File-based storage
+  Utilities/              # simd extensions
+```
+
+## Calibration Tips
+
+- **Use distinct landmarks**: Corners, doorways, and column edges work well
+- **Spread anchors out**: Cover the full area you'll be recording in
+- **Avoid colinear points**: Three points in a line can't determine rotation properly
+- **Check residual error**: Under 5px is excellent, under 10px is good, over 20px suggests a bad anchor
+- **More anchors help**: 5-6 well-placed anchors give robust results
+
+## Troubleshooting
+
+### "Tracking: Limited" or "Tracking: Not Available"
+
+- Ensure adequate lighting
+- Move slowly to help ARKit initialize
+- Avoid featureless surfaces (plain walls, floors)
+
+### High calibration residual error
+
+- Delete and re-mark anchors that might be inaccurate
+- Ensure you're standing exactly at the marked location when pressing "Mark"
+- Use more anchors spread across the space
+
+### Export fails with "No calibration"
+
+- Complete the calibration step with at least 2 anchor points
+- Save the calibration before recording
+
+## License
+
+This app is part of the NILoc project. See the main repository for license details.
