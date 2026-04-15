@@ -11,7 +11,7 @@ NilocCollector uses ARKit's LiDAR-based world tracking to capture centimeter-acc
 - **ARKit 6-DoF Tracking**: Uses LiDAR-equipped iPhones for ground-truth positioning
 - **Floorplan Calibration**: Tap-to-mark correspondence points between physical locations and floorplan pixels
 - **10 Hz Pose Sampling**: Consistent sampling rate matching NILoc's expected input frequency
-- **100 Hz Raw IMU**: Archives CoreMotion data for future VIO drift simulation
+- **100 Hz Raw IMU**: Archives CoreMotion data alongside each trajectory; exported as `{trajectory_id}_imu.csv` next to the pose `.txt` for downstream VIO drift simulation or RoNIN post-processing
 - **One-Tap Export**: Generates train/val/test splits and YAML configs automatically
 
 ## Requirements
@@ -93,7 +93,9 @@ niloc_export_{uuid}/
   data/{building_name}/
     floorplan.png                    # Original floorplan image
     s_20240115_143022.txt            # Trajectory file (one per recording)
+    s_20240115_143022_imu.csv        # Raw 100 Hz IMU archive (same session)
     s_20240115_143512.txt
+    s_20240115_143512_imu.csv
     ...
     train.txt                        # 70% of trajectories
     val.txt                          # 15% of trajectories
@@ -115,7 +117,42 @@ Each `.txt` file contains space-separated columns at 10 Hz:
 | 4 | Ground-truth X position (floorplan pixels) |
 | 5 | Ground-truth Y position (floorplan pixels) |
 
-**Note**: In v1, columns 2-3 and 4-5 are identical (both from ARKit). A future version will dead-reckon raw IMU for realistic VIO drift in columns 2-3.
+**Note**: In v1, columns 2-3 and 4-5 are identical (both from ARKit). A
+future version will dead-reckon raw IMU for realistic VIO drift in
+columns 2-3.
+
+### Raw IMU Archive Format
+
+Each `{trajectory_id}_imu.csv` file contains comma-separated columns at
+100 Hz, captured from CoreMotion's `deviceMotion` stream in parallel
+with the ARKit pose recording. The CSV has a header row followed by
+data:
+
+```
+timestamp,accel_x,accel_y,accel_z,gyro_x,gyro_y,gyro_z
+0.000000,0.012,-0.007,0.003,0.001,0.002,-0.000
+0.010000,0.014,-0.006,0.004,0.002,0.001,-0.001
+...
+```
+
+| Column | Description |
+|--------|-------------|
+| 1 | Timestamp (seconds from recording start) |
+| 2–4 | User acceleration x/y/z (m/s², gravity removed) |
+| 5–7 | Rotation rate x/y/z (rad/s) |
+
+This is intentionally the raw device-frame signal — no gravity
+re-introduced, no world-frame rotation applied, no orientation
+integration. Downstream consumers are expected to apply their own
+preprocessing (RoNIN, VINS, ARKit simulation, etc.) depending on what
+VIO characteristics they want to model.
+
+Note that timestamps in the `_imu.csv` are referenced to the IMU
+recorder's start, not the ARKit recorder's. The two streams start
+together in `RecordingView` but are independent CoreMotion/ARKit
+callbacks, so their zero-points may differ by up to a few milliseconds.
+Cross-stream alignment should match on wall-clock elapsed time rather
+than absolute index.
 
 ## Architecture
 

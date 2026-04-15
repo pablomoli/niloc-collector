@@ -8,11 +8,12 @@ import Foundation
 // -----------------
 // NILoc expects data organized as:
 //   data/{building_name}/
-//     floorplan.png           # Floorplan image (red channel = walkability)
-//     {trajectory_id}.txt     # Trajectory files (one per recording)
-//     train.txt               # List of trajectory IDs for training
-//     val.txt                 # List of trajectory IDs for validation
-//     test.txt                # List of trajectory IDs for testing
+//     floorplan.png                # Floorplan image (red channel = walkability)
+//     {trajectory_id}.txt          # Trajectory files (one per recording)
+//     {trajectory_id}_imu.csv      # Raw 100Hz IMU archive (if recorded)
+//     train.txt                    # List of trajectory IDs for training
+//     val.txt                      # List of trajectory IDs for validation
+//     test.txt                     # List of trajectory IDs for testing
 //
 // Trajectory File Format
 // ----------------------
@@ -81,7 +82,14 @@ enum ExportManager {
             try FileManager.default.copyItem(at: srcFloorplan, to: dstFloorplan)
         }
 
-        // Generate trajectory files.
+        // Generate trajectory files and copy archived raw IMU data.
+        //
+        // For each session we write the pose-based .txt file that NILoc
+        // trains on, and also bundle the raw 100 Hz CoreMotion archive
+        // (saved alongside the session by IMURecorder/ProjectStore) into
+        // the export so downstream pipelines can post-process it — e.g.
+        // run RoNIN on the raw IMU to measure real VIO drift residuals
+        // against the ARKit ground-truth column.
         var trajectoryIDs: [String] = []
         for session in sessions {
             let tid = session.trajectoryID
@@ -90,6 +98,15 @@ enum ExportManager {
             let content = generateTrajectoryFile(session: session, transform: transform)
             let url = buildingDir.appendingPathComponent("\(tid).txt")
             try content.write(to: url, atomically: true, encoding: .utf8)
+
+            // Copy the raw IMU CSV if one exists for this session. It is
+            // optional — IMU recording may have failed or been skipped —
+            // so a missing file is not an error.
+            let srcIMU = ProjectStore.imuDataURL(sessionID: session.id, project: project)
+            if FileManager.default.fileExists(atPath: srcIMU.path) {
+                let dstIMU = buildingDir.appendingPathComponent("\(tid)_imu.csv")
+                try FileManager.default.copyItem(at: srcIMU, to: dstIMU)
+            }
         }
 
         // Generate train/val/test splits.
