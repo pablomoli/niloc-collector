@@ -57,6 +57,16 @@ final class ProjectStore: ObservableObject {
         buildingDir(for: project).appendingPathComponent("sessions", isDirectory: true)
     }
 
+    /// URL of the raw IMU CSV file for a session, if saveIMUData() has been
+    /// called for this session. The file may or may not exist — callers
+    /// should check `FileManager.fileExists` before reading.
+    ///
+    /// Format: `Documents/buildings/{name}/sessions/{uuid}_imu.csv`
+    static func imuDataURL(sessionID: UUID, project: BuildingProject) -> URL {
+        sessionsDir(for: project)
+            .appendingPathComponent("\(sessionID.uuidString)_imu.csv")
+    }
+
     // MARK: - Load All Projects
 
     /// Load all building projects from disk.
